@@ -47,6 +47,8 @@ data class AppSettings(
     val keepScreenOn: Boolean = true,
     /** Auto-scroll speed level, 1 (slow) to 10 (fast). */
     val autoScrollSpeed: Int = 3,
+    /** Delete downloaded chapters 30 days after they were read. */
+    val autoDeleteRead: Boolean = true,
     val theme: ThemeChoice = ThemeChoice.NEBULA,
     val readerBackground: ReaderBackground = ReaderBackground.BLACK,
     val desktopUserAgent: Boolean = false,

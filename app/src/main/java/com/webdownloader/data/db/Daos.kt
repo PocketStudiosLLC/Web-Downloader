@@ -144,8 +144,11 @@ interface ChapterDao {
     @Query("UPDATE chapters SET lastPageRead = :page WHERE id = :id")
     suspend fun saveProgress(id: Long, page: Int)
 
-    @Query("UPDATE chapters SET isRead = :read WHERE id = :id")
-    suspend fun setRead(id: Long, read: Boolean)
+    @Query("UPDATE chapters SET isRead = :read, readAt = CASE WHEN :read THEN :now ELSE NULL END WHERE id = :id")
+    suspend fun setRead(id: Long, read: Boolean, now: Long = System.currentTimeMillis())
+
+    @Query("SELECT * FROM chapters WHERE status = 'DOWNLOADED' AND isRead = 1 AND readAt IS NOT NULL AND readAt < :before")
+    suspend fun downloadedReadBefore(before: Long): List<Chapter>
 }
 
 @Dao
@@ -155,6 +158,9 @@ interface ReadDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun mark(series: ReadSeries)
+
+    @Query("SELECT EXISTS(SELECT 1 FROM read_series WHERE url = :url)")
+    fun observeIsRead(url: String): Flow<Boolean>
 
     @Query("DELETE FROM read_series WHERE url = :url")
     suspend fun unmark(url: String)

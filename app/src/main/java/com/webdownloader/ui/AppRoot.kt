@@ -98,6 +98,7 @@ fun AppRoot(sharedUrl: String?, onSharedUrlConsumed: () -> Unit) {
                 composable("library") {
                     LibraryScreen(
                         onOpenBook = { nav.navigate("book/$it") },
+                        onRead = { nav.navigate("reader/$it") },
                         onSearch = { nav.openTab("search") },
                     )
                 }

@@ -15,6 +15,9 @@ import kotlinx.serialization.Serializable
 import java.io.File
 
 class LibraryRepository(private val c: AppContainer) {
+    companion object {
+        const val READ_RETENTION_DAYS = 30
+    }
 
     data class UpsertResult(val bookId: Long, val newChapters: Int, val created: Boolean)
 
@@ -176,6 +179,13 @@ class LibraryRepository(private val c: AppContainer) {
         c.chapterDao.update(
             chapter.copy(status = ChapterStatus.NOT_DOWNLOADED, fileUri = null, sizeBytes = null, pageCount = null, quality = null),
         )
+    }
+
+    /** Deletes the files of chapters that were marked read more than [READ_RETENTION_DAYS] days ago, if enabled. */
+    suspend fun removeOldReadChapters() = withContext(Dispatchers.IO) {
+        if (!c.settings.current().autoDeleteRead) return@withContext
+        val cutoff = System.currentTimeMillis() - READ_RETENTION_DAYS * 24L * 60 * 60 * 1000
+        c.chapterDao.downloadedReadBefore(cutoff).forEach { runCatching { deleteDownload(it) } }
     }
 
     suspend fun deleteBook(book: Book, deleteFiles: Boolean) {

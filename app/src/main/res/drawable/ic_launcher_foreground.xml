@@ -3,13 +3,17 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Open book drawn as a rounded outline, in the style of exampleicon.png. -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M36,30h36a4,4 0 0 1 4,4v42a4,4 0 0 1 -4,4h-36a4,4 0 0 1 -4,-4v-42a4,4 0 0 1 4,-4z" />
+        android:strokeColor="#8B85FF"
+        android:strokeWidth="3.4"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round"
+        android:pathData="M54,43.5C49.5,40 43,39 35,40V67.5C43,66.5 49.5,67.5 54,71Z" />
     <path
-        android:fillColor="#1E2A44"
-        android:pathData="M37,30h3v50h-3z" />
-    <path
-        android:fillColor="#FF6B4A"
-        android:pathData="M51,40h8v15h8l-12,13l-12,-13h8z" />
+        android:strokeColor="#8B85FF"
+        android:strokeWidth="3.4"
+        android:strokeLineJoin="round"
+        android:strokeLineCap="round"
+        android:pathData="M54,43.5C58.5,40 65,39 73,40V67.5C65,66.5 58.5,67.5 54,71Z" />
 </vector>

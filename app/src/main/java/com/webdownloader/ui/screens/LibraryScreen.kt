@@ -50,7 +50,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.webdownloader.data.db.BookWithCounts
-import com.webdownloader.data.db.ReadSeries
 import com.webdownloader.ui.EmptyState
 import com.webdownloader.ui.ScreenScaffold
 import com.webdownloader.ui.formatBytes
@@ -67,7 +66,7 @@ private enum class LibrarySort(val label: String) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LibraryScreen(onOpenBook: (Long) -> Unit, onSearch: () -> Unit) {
+fun LibraryScreen(onOpenBook: (Long) -> Unit, onRead: (Long) -> Unit, onSearch: () -> Unit) {
     val c = rememberContainer()
     // The library lists manga you've downloaded (or are downloading); finding new ones is Search's job.
     val books by remember { c.bookDao.observeLibrary() }.collectAsState(initial = null)
@@ -131,6 +130,13 @@ fun LibraryScreen(onOpenBook: (Long) -> Unit, onSearch: () -> Unit) {
                                 LibrarySort.TITLE -> l.sortedBy { it.book.title.lowercase() }
                             }
                         }
+                    // Tapping a book resumes reading; holding it opens the book's chapter list.
+                    fun resume(bookId: Long) {
+                        scope.launch {
+                            val target = resumeChapter(c.chapterDao.forBook(bookId))
+                            if (target != null) onRead(target.id) else onOpenBook(bookId)
+                        }
+                    }
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(112.dp),
                         contentPadding = PaddingValues(16.dp),
@@ -139,24 +145,11 @@ fun LibraryScreen(onOpenBook: (Long) -> Unit, onSearch: () -> Unit) {
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         items(shown, key = { it.book.id }) { item ->
-                            val isRead = item.book.sourceUrl in readUrls
                             BookCard(
                                 item,
-                                isRead = isRead,
-                                onToggleRead = {
-                                    scope.launch {
-                                        val b = item.book
-                                        if (isRead) c.readDao.unmark(b.sourceUrl)
-                                        else c.readDao.mark(
-                                            ReadSeries(
-                                                url = b.sourceUrl, title = b.title, coverUrl = b.coverUrl, siteId = b.sourceHost,
-                                                siteName = b.sourceHost, chapters = item.total, rating = null,
-                                                markedAt = System.currentTimeMillis(),
-                                            )
-                                        )
-                                    }
-                                },
-                            ) { onOpenBook(item.book.id) }
+                                isRead = item.book.sourceUrl in readUrls,
+                                onLongClick = { onOpenBook(item.book.id) },
+                            ) { resume(item.book.id) }
                         }
                     }
                 }
@@ -167,9 +160,8 @@ fun LibraryScreen(onOpenBook: (Long) -> Unit, onSearch: () -> Unit) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun BookCard(item: BookWithCounts, isRead: Boolean, onToggleRead: () -> Unit, onClick: () -> Unit) {
-    var menu by remember { mutableStateOf(false) }
-    Column(Modifier.combinedClickable(onClick = onClick, onLongClick = { menu = true })) {
+private fun BookCard(item: BookWithCounts, isRead: Boolean, onLongClick: () -> Unit, onClick: () -> Unit) {
+    Column(Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)) {
         Box(
             Modifier
                 .fillMaxWidth()
@@ -192,7 +184,6 @@ private fun BookCard(item: BookWithCounts, isRead: Boolean, onToggleRead: () -> 
                 Badge(Modifier.align(Alignment.TopEnd).padding(6.dp)) { Text("${item.unread}") }
             }
             if (isRead) ReadBadge(Modifier.align(Alignment.TopStart))
-            ReadMenu(menu, isRead, onDismiss = { menu = false }, onToggle = { menu = false; onToggleRead() })
         }
         Text(
             item.book.title,

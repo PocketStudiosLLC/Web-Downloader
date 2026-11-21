@@ -173,6 +173,18 @@ fun SettingsScreen() {
                 }
             }
             item {
+                SwitchSetting(
+                    "Remove read chapters",
+                    "Delete downloaded chapters ${com.webdownloader.data.repo.LibraryRepository.READ_RETENTION_DAYS} days after you read them",
+                    s.autoDeleteRead,
+                ) { v ->
+                    scope.launch {
+                        c.settings.update { it.copy(autoDeleteRead = v) }
+                        if (v) c.library.removeOldReadChapters()
+                    }
+                }
+            }
+            item {
                 ListItem(
                     headlineContent = { Text("Clear reader cache") },
                     modifier = Modifier.clickable {

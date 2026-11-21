@@ -59,6 +59,7 @@ import coil.compose.AsyncImage
 import com.webdownloader.data.db.Chapter
 import com.webdownloader.data.db.ChapterStatus
 import com.webdownloader.data.db.Quality
+import com.webdownloader.data.db.ReadSeries
 import com.webdownloader.extraction.WebViewExtractor
 import com.webdownloader.ui.ChoiceDialog
 import com.webdownloader.ui.ScreenScaffold
@@ -99,12 +100,8 @@ fun BookScreen(
 
     val downloaded = chapters.filter { it.status == ChapterStatus.DOWNLOADED }
     val active = chapters.count { it.status == ChapterStatus.QUEUED || it.status == ChapterStatus.DOWNLOADING }
-    val resumeTarget = run {
-        chapters.lastOrNull { it.status == ChapterStatus.DOWNLOADED && !it.isRead && it.lastPageRead > 0 }
-            ?: chapters.drop(chapters.indexOfLast { it.isRead } + 1).firstOrNull { it.status == ChapterStatus.DOWNLOADED }
-            ?: downloaded.firstOrNull { !it.isRead }
-            ?: downloaded.firstOrNull()
-    }
+    val resumeTarget = resumeChapter(chapters)
+    val isSeriesRead by remember(b.sourceUrl) { c.readDao.observeIsRead(b.sourceUrl) }.collectAsState(initial = false)
 
     fun checkForUpdates() {
         if (checking) return
@@ -142,6 +139,22 @@ fun BookScreen(
                             DropdownMenuItem(text = { Text("Check for new chapters") }, onClick = { menu = false; checkForUpdates() })
                             DropdownMenuItem(text = { Text("Quality for this book") }, onClick = { menu = false; dialog = BookDialog.QUALITY })
                             DropdownMenuItem(text = { Text("Open source page") }, onClick = { menu = false; onOpenUrl(b.sourceUrl) })
+                            DropdownMenuItem(
+                                text = { Text(if (isSeriesRead) "Unmark as read" else "Mark as read") },
+                                onClick = {
+                                    menu = false
+                                    scope.launch {
+                                        if (isSeriesRead) c.readDao.unmark(b.sourceUrl)
+                                        else c.readDao.mark(
+                                            ReadSeries(
+                                                url = b.sourceUrl, title = b.title, coverUrl = b.coverUrl, siteId = b.sourceHost,
+                                                siteName = b.sourceHost, chapters = chapters.size, rating = null,
+                                                markedAt = System.currentTimeMillis(),
+                                            )
+                                        )
+                                    }
+                                },
+                            )
                             DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; dialog = BookDialog.RENAME })
                             DropdownMenuItem(text = { Text("Delete all downloads") }, onClick = { menu = false; dialog = BookDialog.DELETE_DOWNLOADS })
                             DropdownMenuItem(text = { Text("Delete book") }, onClick = { menu = false; dialog = BookDialog.DELETE_BOOK })
@@ -288,6 +301,15 @@ fun BookScreen(
         }
         null -> Unit
     }
+}
+
+/** The chapter to pick up from: the one in progress, else the first downloaded one after the last read. */
+fun resumeChapter(chapters: List<Chapter>): Chapter? {
+    val downloaded = chapters.filter { it.status == ChapterStatus.DOWNLOADED }
+    return chapters.lastOrNull { it.status == ChapterStatus.DOWNLOADED && !it.isRead && it.lastPageRead > 0 }
+        ?: chapters.drop(chapters.indexOfLast { it.isRead } + 1).firstOrNull { it.status == ChapterStatus.DOWNLOADED }
+        ?: downloaded.firstOrNull { !it.isRead }
+        ?: downloaded.firstOrNull()
 }
 
 @OptIn(ExperimentalFoundationApi::class)

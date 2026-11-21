@@ -65,6 +65,8 @@ data class Chapter(
     val removedFromSource: Boolean = false,
     /** When the chapter was last opened in the reader; opened chapters are shown darker. */
     val openedAt: Long? = null,
+    /** When the chapter was marked read; read downloads are removed after a while if that setting is on. */
+    val readAt: Long? = null,
 )
 
 data class BookWithCounts(

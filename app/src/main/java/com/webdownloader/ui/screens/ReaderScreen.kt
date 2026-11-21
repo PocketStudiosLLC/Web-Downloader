@@ -33,8 +33,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowDown
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -68,7 +66,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -311,13 +308,12 @@ private fun ReaderContent(
             }
         }
 
-        // Auto-scroll toggle and chapter arrows (bottom right); they sit above the toolbar when it's shown.
-        Row(
+        // Auto-scroll toggle (bottom right); it sits above the toolbar when that's shown.
+        Box(
             Modifier
                 .align(Alignment.BottomEnd)
                 .navigationBarsPadding()
                 .padding(end = 16.dp, bottom = if (showUi) 80.dp else 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             FilledTonalIconButton(
                 onClick = { autoScroll = !autoScroll },
@@ -329,8 +325,6 @@ private fun ReaderContent(
             ) {
                 Icon(Icons.Default.KeyboardDoubleArrowDown, contentDescription = if (autoScroll) "Stop auto-scroll" else "Auto-scroll")
             }
-            ChapterArrow(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous chapter", s.previousDownloaded) { onOpenChapter(it.id) }
-            ChapterArrow(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next chapter", s.nextDownloaded) { onOpenChapter(it.id) }
         }
 
         AnimatedVisibility(visible = showUi, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
@@ -411,24 +405,6 @@ private fun PageSlice(page: ReaderCache.Page, slice: Slice) {
         Image(b, contentDescription = null, contentScale = ContentScale.FillWidth, modifier = Modifier.fillMaxWidth().aspectRatio(ratio))
     } else {
         Spacer(Modifier.fillMaxWidth().aspectRatio(ratio))
-    }
-}
-
-@Composable
-private fun ChapterArrow(icon: ImageVector, description: String, target: Chapter?, onOpen: (Chapter) -> Unit) {
-    if (target == null) {
-        Spacer(Modifier.size(48.dp))
-        return
-    }
-    FilledTonalIconButton(
-        onClick = { onOpen(target) },
-        colors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = Color.Black.copy(alpha = 0.55f),
-            contentColor = Color.White,
-        ),
-        modifier = Modifier.size(48.dp),
-    ) {
-        Icon(icon, contentDescription = "$description: ${target.label}")
     }
 }
 

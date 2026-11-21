@@ -5,7 +5,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [Book::class, Chapter::class, ReadSeries::class], version = 3, exportSchema = true)
+@Database(entities = [Book::class, Chapter::class, ReadSeries::class], version = 4, exportSchema = true)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun bookDao(): BookDao
     abstract fun chapterDao(): ChapterDao
@@ -24,6 +24,13 @@ abstract class AppDatabase : RoomDatabase() {
                         "`siteId` TEXT NOT NULL, `siteName` TEXT NOT NULL, `chapters` INTEGER, `rating` REAL, " +
                         "`markedAt` INTEGER NOT NULL, PRIMARY KEY(`url`))"
                 )
+            }
+        }
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE chapters ADD COLUMN readAt INTEGER")
+                // Chapters already read start their clean-up clock now rather than being removed at once.
+                db.execSQL("UPDATE chapters SET readAt = ${System.currentTimeMillis()} WHERE isRead = 1")
             }
         }
     }

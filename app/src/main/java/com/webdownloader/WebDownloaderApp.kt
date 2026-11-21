@@ -37,6 +37,7 @@ class WebDownloaderApp : Application() {
         if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
         container = AppContainer(this)
         container.appScope.launch { container.downloads.resumeIfPending() }
+        container.appScope.launch { runCatching { container.library.removeOldReadChapters() } }
     }
 }
 
@@ -51,7 +52,7 @@ class AppContainer(val app: Application) {
     }
 
     val db: AppDatabase = Room.databaseBuilder(app, AppDatabase::class.java, "webdownloader.db")
-        .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
+        .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4)
         .build()
     val bookDao get() = db.bookDao()
     val chapterDao get() = db.chapterDao()
