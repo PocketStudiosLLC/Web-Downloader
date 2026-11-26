@@ -83,16 +83,17 @@ import com.webdownloader.data.db.Book
 import com.webdownloader.data.db.Chapter
 import com.webdownloader.data.db.ChapterStatus
 import com.webdownloader.data.prefs.ReaderBackground
+import com.webdownloader.data.repo.LibraryRepository
 import com.webdownloader.reader.ReaderCache
 import com.webdownloader.ui.EmptyState
 import com.webdownloader.ui.rememberContainer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 private sealed interface ReaderState {
@@ -204,7 +205,15 @@ private fun ReaderContent(
     var showUi by remember { mutableStateOf(false) }
     val currentPage by remember { derivedStateOf { slices[(listState.firstVisibleItemIndex - 1).coerceIn(0, slices.size - 1)].page } }
     val endVisible by remember { derivedStateOf { listState.layoutInfo.visibleItemsInfo.any { it.key == "end" } } }
-    val next by remember(s.next?.id) { s.next?.let { c.chapterDao.observe(it.id) } ?: flowOf(null) }.collectAsState(initial = s.next)
+    // Watched live: "Download more chapters" adds chapters after this one while the reader is open.
+    val bookChapters by remember(s.book.id) { c.chapterDao.observeForBook(s.book.id) }.collectAsState(initial = null)
+    val after = bookChapters?.let { list ->
+        val i = list.indexOfFirst { it.id == s.chapter.id }
+        if (i < 0) emptyList() else list.subList(i + 1, list.size)
+    }
+    val next = if (after == null) s.next else after.firstOrNull()
+    val nextDownloaded = if (after == null) s.nextDownloaded else after.firstOrNull { it.status == ChapterStatus.DOWNLOADED }
+    var more by remember(s.chapter.id) { mutableStateOf<MoreState>(MoreState.Idle) }
 
     DisposableEffect(showUi) {
         val window = context.findActivity()?.window
@@ -250,9 +259,12 @@ private fun ReaderContent(
         @OptIn(kotlinx.coroutines.FlowPreview::class)
         snapshotFlow { currentPage }.debounce(400).collect { c.chapterDao.saveProgress(s.chapter.id, it) }
     }
+    val nextReady = next?.status == ChapterStatus.DOWNLOADED
     LaunchedEffect(endVisible) {
+        if (endVisible) c.chapterDao.setRead(s.chapter.id, true)
+    }
+    LaunchedEffect(endVisible, nextReady) {
         if (!endVisible) return@LaunchedEffect
-        c.chapterDao.setRead(s.chapter.id, true)
         val n = next
         if (autoContinue && n != null && n.status == ChapterStatus.DOWNLOADED) {
             delay(1200)
@@ -302,8 +314,24 @@ private fun ReaderContent(
                 }
             }
             item(key = "end") {
-                EndCard(s, next, textColor, onOpenChapter, onReadOnline, onBack) {
-                    scope.launch { next?.let { c.library.queue(listOf(it.id)) } }
+                EndCard(s, next, more, textColor, onOpenChapter, onReadOnline) {
+                    if (more == MoreState.Checking) return@EndCard
+                    more = MoreState.Checking
+                    scope.launch {
+                        more = try {
+                            // Runs in the app scope so the search finishes even if the reader is closed.
+                            when (val r = c.appScope.async { c.library.downloadMore(s.chapter.id) }.await()) {
+                                is LibraryRepository.MoreResult.Queued -> MoreState.Message(
+                                    "Queued ${r.count} chapter${if (r.count == 1) "" else "s"} from ${r.siteName}",
+                                )
+                                is LibraryRepository.MoreResult.NotFound -> MoreState.Message(r.message)
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            MoreState.Message(e.message ?: "Couldn't look for new chapters")
+                        }
+                    }
                 }
             }
         }
@@ -354,7 +382,7 @@ private fun ReaderContent(
                         valueRange = 0f..(pageCount - 1).coerceAtLeast(1).toFloat(),
                         modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
                     )
-                    IconButton(onClick = { s.nextDownloaded?.let { onOpenChapter(it.id) } }, enabled = s.nextDownloaded != null) {
+                    IconButton(onClick = { nextDownloaded?.let { onOpenChapter(it.id) } }, enabled = nextDownloaded != null) {
                         Icon(Icons.Default.SkipNext, "Next chapter")
                     }
                 }
@@ -408,15 +436,21 @@ private fun PageSlice(page: ReaderCache.Page, slice: Slice) {
     }
 }
 
+private sealed interface MoreState {
+    data object Idle : MoreState
+    data object Checking : MoreState
+    data class Message(val text: String) : MoreState
+}
+
 @Composable
 private fun EndCard(
     s: ReaderState.Ready,
     next: Chapter?,
+    more: MoreState,
     textColor: Color,
     onOpenChapter: (Long) -> Unit,
     onReadOnline: (String) -> Unit,
-    onBack: () -> Unit,
-    onDownloadNext: () -> Unit,
+    onDownloadMore: () -> Unit,
 ) {
     Column(
         Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 48.dp),
@@ -425,14 +459,10 @@ private fun EndCard(
     ) {
         Text("Finished ${s.chapter.label}", color = textColor, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
         when {
-            next == null -> {
-                Text("You're all caught up.", color = textColor.copy(alpha = 0.7f))
-                OutlinedButton(onClick = onBack) { Text("Back to book") }
-            }
-            next.status == ChapterStatus.DOWNLOADED -> {
+            next?.status == ChapterStatus.DOWNLOADED -> {
                 Button(onClick = { onOpenChapter(next.id) }, modifier = Modifier.fillMaxWidth()) { Text("Next: ${next.label} →") }
             }
-            next.status == ChapterStatus.QUEUED || next.status == ChapterStatus.DOWNLOADING -> {
+            next != null && (next.status == ChapterStatus.QUEUED || next.status == ChapterStatus.DOWNLOADING) -> {
                 Text("Downloading ${next.label}…", color = textColor)
                 if (next.progressTotal > 0) {
                     LinearProgressIndicator(progress = { next.progressDone.toFloat() / next.progressTotal }, modifier = Modifier.fillMaxWidth())
@@ -440,11 +470,23 @@ private fun EndCard(
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
             }
+            more == MoreState.Checking -> {
+                Text("Looking for new chapters…", color = textColor)
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
             else -> {
-                Text("Next: ${next.label} isn't downloaded", color = textColor)
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Button(onClick = onDownloadNext) { Text("Download") }
-                    OutlinedButton(onClick = { onReadOnline(next.url) }) { Text("Read online") }
+                // Caught up on everything downloaded: offer to fetch whatever comes next.
+                Text(
+                    if (next == null) "You're all caught up." else "Next: ${next.label} isn't downloaded",
+                    color = textColor.copy(alpha = 0.7f),
+                    textAlign = TextAlign.Center,
+                )
+                (more as? MoreState.Message)?.let {
+                    Text(it.text, color = textColor, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                }
+                Button(onClick = onDownloadMore, modifier = Modifier.fillMaxWidth()) { Text("Download more chapters") }
+                if (next != null) {
+                    OutlinedButton(onClick = { onReadOnline(next.url) }, modifier = Modifier.fillMaxWidth()) { Text("Read online") }
                 }
             }
         }

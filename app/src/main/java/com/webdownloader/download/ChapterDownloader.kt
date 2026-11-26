@@ -37,7 +37,7 @@ class ChapterDownloader(private val c: AppContainer) {
         val rule = c.siteRules.forUrl(chapter.url)
         val images = fastImages(chapter.url, rule).ifEmpty {
             val result = c.extractor.extract(chapter.url, WebViewExtractor.Mode.CHAPTER)
-            if (result.challenge) throw ChallengeException(book.sourceHost)
+            if (result.challenge) throw ChallengeException(c.library.hostOf(chapter.url))
             result.images.map { it.url }.distinct()
         }
         if (images.isEmpty()) {
